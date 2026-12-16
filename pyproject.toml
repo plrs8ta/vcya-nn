@@ -1,0 +1,33 @@
+[project]
+name = "vcya-nn"
+version = "0.1.0"
+
+requires-python = ">=3.14"
+dependencies = [
+    "numpy==2.5.5",
+    "polars==2.2.0",
+    "tensorboard>=2.22.0",
+    "torch==2.15.0",
+    "torchvision==0.29.1",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[project.scripts]
+vcya-nn = "vcya_nn.main:main"
+
+[project.optional-dependencies]
+notebook = [
+    "ipykernel>=7.4.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
