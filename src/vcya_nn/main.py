@@ -5,11 +5,9 @@ from pathlib import Path
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
-from torch.utils.tensorboard import SummaryWriter
 
-from vcya_nn import feature
+from vcya_nn import feature, tensorboard as tb
 from vcya_nn.model import ModelConfig, NeuralNetwork
-from vcya_nn.notebook import in_jupyter_kernel, show_tensorboard
 from vcya_nn.train import test, train
 
 project_root = Path(feature.__file__).resolve().parents[2]
@@ -67,22 +65,26 @@ if __name__ == "__main__":
 # %%
 def fit(train_dataloader, validation_dataloader, model, loss_fn, optimizer):
     config = model.config
+    _, y_train = train_dataloader.dataset.tensors
+    _, y_val = validation_dataloader.dataset.tensors
+    train_mean = y_train.mean()
+    val_mean = y_val.mean()
+    train_baseline_mse = loss_fn(train_mean.expand_as(y_train), y_train).item()
+    val_baseline_mse = loss_fn(val_mean.expand_as(y_val), y_val).item()
+    print(f"Training mean baseline: {train_mean.item():.3f}°, MSE: {train_baseline_mse:.4f}")
+    print(f"Validation mean baseline: {val_mean.item():.3f}°, MSE: {val_baseline_mse:.4f}")
+
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     run_dir = log_root / f"{stamp}_layers{config.n_layer}_units{config.n_units}"
-    with SummaryWriter(log_dir=str(run_dir)) as writer:
+    with tb.SummaryWriter(log_dir=str(run_dir)) as writer:
         for epoch in range(1, config.epochs + 1):
             print(f"Epoch {epoch}/{config.epochs}")
             train_loss = train(train_dataloader, model, loss_fn, optimizer)
             val_loss = test(validation_dataloader, model, loss_fn)
             print(f"Training MSE: {train_loss:.4f}, validation MSE: {val_loss:.4f}\n")
 
-            writer.add_scalar("epoch/train_mse", train_loss, epoch)
-            writer.add_scalar("epoch/validation_mse", val_loss, epoch)
-        hparams = vars(config).copy()
-        hparams["unified_nonlinear"] = type(config.unified_nonlinear).__name__
-        writer.add_hparams(
-            hparams, {"final/validation_mse": val_loss}, run_name=".", global_step=config.epochs
-        )
+            tb.log_epoch(writer, epoch, train_loss, val_loss, train_baseline_mse, val_baseline_mse)
+        tb.log_hparams(writer, config, val_loss)
 
     model_path = run_dir / "model.pth"
     torch.save(model.state_dict(), model_path)
@@ -123,5 +125,5 @@ def main() -> None:
 
 
 # %%
-if __name__ == "__main__" and in_jupyter_kernel():
-    tensorboard_url = show_tensorboard(log_root)
+if __name__ == "__main__" and tb.in_jupyter_kernel():
+    tensorboard_url = tb.show_tensorboard(log_root)
