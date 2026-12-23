@@ -18,22 +18,51 @@ finally:
 
 
 # %%
-def log_epoch(writer: SummaryWriter, epoch, train_loss, val_loss, train_baseline_mse, val_baseline_mse):
-    train_tag = "epoch/train_mse"
-    validation_tag = "epoch/validation_mse"
-    writer.add_scalar(train_tag, train_loss, epoch)
-    writer.add_scalars(train_tag, {"train_mean_baseline": train_baseline_mse}, epoch)
-    writer.add_scalar(validation_tag, val_loss, epoch)
-    writer.add_scalars(validation_tag, {"validation_mean_baseline": val_baseline_mse}, epoch)
-    writer.flush()
+def log_epoch(writer: SummaryWriter, epoch, train_rmse, loss_name, loss):
+    train_mse = loss if loss_name == "mse" else train_rmse**2
+    writer.add_scalar("epoch/train_rmse", train_rmse, epoch)
+    writer.add_scalar("epoch/train_mse", train_mse, epoch)
+    if loss_name == "cross_entropy":
+        writer.add_scalar("epoch/train_cross_entropy", loss, epoch)
 
 
-def log_hparams(writer: SummaryWriter, config, val_loss):
-    hparams = vars(config).copy()
-    hparams["unified_nonlinear"] = type(config.unified_nonlinear).__name__
-    writer.add_hparams(
-        hparams, {"final/validation_mse": val_loss}, run_name=".", global_step=config.epochs
-    )
+def hparams(config):
+    values = vars(config).copy()
+    if "unified_nonlinear" in values:
+        values["unified_nonlinear"] = type(config.unified_nonlinear).__name__
+    return values
+
+
+def log_final(writer: SummaryWriter, epoch, validation_rmse, config=None):
+    metrics = {"final/validation_rmse": validation_rmse, "final/validation_mse": validation_rmse**2}
+    if config is None:
+        for tag, value in metrics.items():
+            writer.add_scalar(tag, value, epoch)
+    else:
+        writer.add_hparams(hparams(config), metrics, run_name=".", global_step=epoch)
+
+
+def log_baseline(writer: SummaryWriter, epochs, training, validation):
+    for epoch in range(1, epochs + 1):
+        log_epoch(writer, epoch, training["rmse_deg"], "mse", training["mse_deg2"])
+    log_final(writer, epochs, validation["rmse_deg"])
+
+
+# %%
+def log_attention(writer: SummaryWriter, weights, hour, epoch, *, sensors, layer):
+    from matplotlib.figure import Figure
+
+    ticks = range(weights.size(-1))
+    for head, matrix in enumerate(weights, start=1):
+        fig = Figure(figsize=(7, 6), layout="constrained")
+        ax = fig.subplots()
+        image = ax.imshow(matrix, vmin=0, vmax=weights.max().item(), cmap="viridis")
+        ax.set_xticks(ticks, sensors, rotation=40, ha="right")
+        ax.set_yticks(ticks, sensors)
+        ax.set(xlabel="Key sensor", ylabel="Query sensor",
+               title=f"Layer {layer} · Head {head} · {hour:%Y-%m-%d %H:%M} UTC")
+        fig.colorbar(image, ax=ax, label="Attention weight")
+        writer.add_figure(f"attention/layer_{layer}/head_{head}", fig, epoch)
 
 
 # %%

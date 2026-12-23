@@ -22,7 +22,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [project.scripts]
-vcya-nn = "vcya_nn.main:main"
+vcya-nn = "vcya_nn.ost:main"
 
 [project.optional-dependencies]
 notebook = [
