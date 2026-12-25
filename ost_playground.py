@@ -4,14 +4,11 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from torch.utils.tensorboard import SummaryWriter
 
-from playground import train_dataloader
 log_dir = "runs/ost_playground"
 
 from itertools import accumulate
 
 import polars as pl
-from torchvision.ops import MLP
-
 # %%
 train_ori_data = pl.read_parquet('data/ost/train.parquet')
 test_ori_data = pl.read_parquet('data/ost/test.parquet')
@@ -109,7 +106,7 @@ optimizer = torch.optim.SGD(model.parameters())
 # %%
 writer = SummaryWriter(log_dir)
 # writer.add_graph(model)
-writer.flush
+writer.flush()
 
 # %%
 def train(model, loss_fn, optimizer, train_dataloader):
@@ -144,7 +141,7 @@ def test(model, loss_fn, test_dataloader):
     return total_loss
 
 # %%
-epochs = 100
+epochs = 6
 running_loss = 0
 epoch_count = 0
 for epoch in range(epochs):
