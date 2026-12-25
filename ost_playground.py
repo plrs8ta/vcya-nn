@@ -15,6 +15,7 @@ test_ori_data = pl.read_parquet('data/ost/test.parquet')
 
 # %%
 train_ori_data1 = train_ori_data if train_ori_data["datetime"].is_sorted() else train_ori_data.sort("datetime")
+# %%
 train_ori_data2 = (
     train_ori_data1
     .with_row_index("_row")
@@ -35,6 +36,23 @@ train_ori_data2 = (
     .select(*test_ori_data.columns, "yaw_offset")
 )
 # %%
+SENSOR_COLUMNS = [
+    column for column in test_ori_data.columns
+    if column not in ("row_id", "segment_id", "segment_time")
+]
+feature_mins = train_ori_data2.select(pl.col(SENSOR_COLUMNS).min()).row(0)
+feature_maxs = train_ori_data2.select(pl.col(SENSOR_COLUMNS).max()).row(0)
+feature_spans = tuple(
+    maximum - minimum if maximum > minimum else 1.0
+    for minimum, maximum in zip(feature_mins, feature_maxs)
+)
+train_ori_data3 = train_ori_data2.with_columns(
+    [
+        ((pl.col(column) - minimum) / span).alias(column)
+        for column, minimum, span in zip(SENSOR_COLUMNS, feature_mins, feature_spans)
+    ]
+)
+# %%
 VALIDATION_FRACTION = 0.25
 RANDOM_SEED = 42
 
@@ -42,15 +60,9 @@ segment_ids = train_ori_data2["segment_id"].unique(maintain_order=True)
 validation_segment_ids = segment_ids.sample(fraction=VALIDATION_FRACTION, seed=RANDOM_SEED)
 is_validation = pl.col("segment_id").is_in(validation_segment_ids.implode())
 
-train_by_train_data = train_ori_data2.filter(~is_validation)
-test_by_train_data = train_ori_data2.filter(is_validation)
+train_by_train_data = train_ori_data3.filter(~is_validation)
+test_by_train_data = train_ori_data3.filter(is_validation)
 # %%
-SENSOR_COLUMNS = [
-    column for column in test_ori_data.columns
-    if column not in ("row_id", "segment_id", "segment_time")
-]
-
-
 class SegmentDataset(Dataset):
     def __init__(self, data, feature_columns):
         self.data = data
@@ -102,10 +114,10 @@ class MLPModle(nn.Module):
 model = MLPModle()
 loss_fn = nn.MSELoss()
 optimizer = torch.optim.SGD(model.parameters())
-# %%
+
 # %%
 writer = SummaryWriter(log_dir)
-# writer.add_graph(model)
+writer.add_graph(model, torch.zeros(60*60, 9, dtype=torch.float32))
 writer.flush()
 
 # %%
@@ -128,7 +140,6 @@ def train(model, loss_fn, optimizer, train_dataloader):
 def test(model, loss_fn, test_dataloader):
     model.eval()
     test_loss = 0
-    total_loss = 0
 
     num_batchs = len(test_dataloader)
     
@@ -136,9 +147,8 @@ def test(model, loss_fn, test_dataloader):
         for X, y in test_dataloader:
             pred = model(X)
             test_loss += loss_fn(pred, y).item()
-        total_loss /= num_batchs
-    
-    return total_loss
+
+    return test_loss / num_batchs
 
 # %%
 epochs = 6
