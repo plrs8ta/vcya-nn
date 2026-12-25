@@ -122,6 +122,14 @@ def test(model, lossfn, test_dataloader):
             test_loss += lossfn(pred, y).item()
 
     return test_loss / num_batch
+
+def rmse_lossfn():
+    mse_fn = nn.MSELoss()
+
+    def loss(pred, target):
+        return torch.sqrt(mse_fn(pred, target))
+
+    return loss
 # %%
 class MLPModle(nn.Module):
     def __init__(self):
@@ -152,9 +160,34 @@ for epoch in range(epochs):
     running_loss += train(mlp_model, mlp_lossfn, mlp_optimizer, train_by_train_dataloader)
     mlp_writer.add_scalar("epoch/train_mse", running_loss/epoch_count, epoch_count)
 
+
 with torch.no_grad():
     validation_mse = test(mlp_model, mlp_lossfn, test_by_train_dataloader)
     mlp_writer.add_scalar("final/validation_mse", validation_mse, epoch_count)
+
+mlp_writer.close()
+# %%
+mlp_model = MLPModle()
+mlp_lossfn = rmse_lossfn()
+mlp_optimizer = torch.optim.SGD(mlp_model.parameters())
+
+mlp_logdir = "runs/ost_playground/mlp"
+mlp_writer = SummaryWriter(mlp_logdir)
+mlp_writer.add_graph(mlp_model, torch.zeros(60*60, 9, dtype=torch.float32))
+mlp_writer.flush()
+
+epochs = 6
+running_loss = 0
+epoch_count = 0
+for epoch in range(epochs):
+    epoch_count += 1
+    running_loss += train(mlp_model, mlp_lossfn, mlp_optimizer, train_by_train_dataloader)
+    mlp_writer.add_scalar("epoch/train_rmse", running_loss/epoch_count, epoch_count)
+
+
+with torch.no_grad():
+    validation_rmse = test(mlp_model, mlp_lossfn, test_by_train_dataloader)
+    mlp_writer.add_scalar("final/validation_rmse", validation_rmse, epoch_count)
 
 mlp_writer.close()
 # %%
@@ -185,10 +218,30 @@ for epoch in range(epochs):
     running_loss += train(zerobl_model, zerobl_lossfn, zerobl_optimizer, train_by_train_dataloader)
     zerobl_writer.add_scalar("epoch/train_mse", running_loss / epoch_count, epoch_count)
 
-# %%
 with torch.no_grad():
     validation_mse = test(zerobl_model, zerobl_lossfn, test_by_train_dataloader)
     zerobl_writer.add_scalar("final/validation_mse", validation_mse, epoch_count)
 
 zerobl_writer.close()
 # %%
+zerobl_model = ZeroBaselineModel()
+zerobl_lossfn = rmse_lossfn()
+zerobl_optimizer = torch.optim.SGD(zerobl_model.parameters())
+
+zerobl_log_dir = "runs/ost_playground/zero_baseline"
+zerobl_writer = SummaryWriter(zerobl_log_dir)
+zerobl_writer.add_graph(zerobl_model, torch.zeros(1, 9))
+
+epochs = 6
+running_loss = 0
+epoch_count = 0
+for epoch in range(epochs):
+    epoch_count += 1
+    running_loss += train(zerobl_model, zerobl_lossfn, zerobl_optimizer, train_by_train_dataloader)
+    zerobl_writer.add_scalar("epoch/train_rmse", running_loss / epoch_count, epoch_count)
+
+with torch.no_grad():
+    validation_rmse = test(zerobl_model, zerobl_lossfn, test_by_train_dataloader)
+    zerobl_writer.add_scalar("final/validation_rmse", validation_rmse, epoch_count)
+
+zerobl_writer.close()
